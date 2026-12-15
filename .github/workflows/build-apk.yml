@@ -1,9 +1,12 @@
-name: Build CloudChip OS APK
+name: Build CloudChip OS Release APK
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   check-cloud-chip:
@@ -20,7 +23,7 @@ jobs:
         run: cargo check
 
   build-android-apk:
-    name: Build Rust Android APK (arm64-v8a)
+    name: Build Rust Android Release APK (arm64-v8a)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,12 +37,15 @@ jobs:
           workspaces: android-apk-rust
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: Build Rust cdylib for arm64-v8a
         working-directory: android-apk-rust
         run: |
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+          echo "Using NDK: $ANDROID_NDK_HOME"
           cargo ndk -t arm64-v8a -o ../android-app/app/src/main/jniLibs build --release
 
       - name: Set up JDK 17
@@ -53,13 +59,45 @@ jobs:
         with:
           gradle-version: 8.10.2
 
-      - name: Assemble Android APK
+      - name: Assemble Release APK
         working-directory: android-app
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
 
-      - name: Upload CloudChip OS APK
+      - name: Align and Sign Release APK
+        run: |
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          echo "Using build-tools: $BUILD_TOOLS"
+          keytool -genkeypair -v \
+            -keystore cloudchip-release.keystore \
+            -alias cloudchip \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass cloudchip123 -keypass cloudchip123 \
+            -dname "CN=CloudChip OS, OU=Mobile, O=CloudChip, L=Internet, ST=Cloud, C=US"
+          "$BUILD_TOOLS/zipalign" -v -p 4 \
+            android-app/app/build/outputs/apk/release/app-release-unsigned.apk \
+            CloudChipOS-v0.2.0-arm64-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks cloudchip-release.keystore \
+            --ks-key-alias cloudchip \
+            --ks-pass pass:cloudchip123 \
+            --key-pass pass:cloudchip123 \
+            --out CloudChipOS-v0.2.0-arm64-release.apk \
+            CloudChipOS-v0.2.0-arm64-aligned.apk
+          "$BUILD_TOOLS/apksigner" verify CloudChipOS-v0.2.0-arm64-release.apk
+
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CloudChipOS-arm64-apk
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          name: CloudChipOS-v0.2.0-arm64-release-apk
+          path: CloudChipOS-v0.2.0-arm64-release.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.0-latest
+          name: CloudChip OS v0.2.0 (Signed Release APK)
+          body: |
+            Signed arm64-v8a release APK built from pure Rust (`egui`/`eframe 0.32` + `GameActivity`).
+            Download `CloudChipOS-v0.2.0-arm64-release.apk` below to install on Android.
+          files: CloudChipOS-v0.2.0-arm64-release.apk
