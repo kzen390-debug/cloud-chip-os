@@ -22,3 +22,10 @@ tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6", features = ["game-activity"] }
 eframe = { version = "0.32", default-features = false, features = ["default_fonts", "glow", "android-game-activity"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

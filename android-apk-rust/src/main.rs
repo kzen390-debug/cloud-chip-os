@@ -12,3 +12,6 @@ fn main() -> eframe::Result<()> {
         Box::new(|cc| Ok(Box::new(cloud_chip_os::CloudChipApp::new(cc)))),
     )
 }
+
+#[cfg(target_os = "android")]
+fn main() {}
