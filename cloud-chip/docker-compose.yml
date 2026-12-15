@@ -1,0 +1,22 @@
+services:
+  cloud-chip:
+    build: .
+    container_name: cloud-chip
+    restart: unless-stopped
+    # Uncomment below if gVisor (runsc) is installed on your host for extra kernel isolation:
+    # runtime: runsc
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - CHIP_API_KEY=${CHIP_API_KEY:-dev-secret-key}
+      - WORKSPACE_DIR=/workspace
+    volumes:
+      - chip_workspace:/workspace
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  chip_workspace:
